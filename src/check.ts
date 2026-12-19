@@ -33,14 +33,51 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function stripLeadingSlash(path: string): string {
-  return path.startsWith("/") ? path.slice(1) : path;
+/**
+ * Resolve a reference from a manifest/snippet to a path in the kit snapshot.
+ * Root-relative paths, "./" and query/fragment suffixes are accepted. Returns
+ * null for absolute URLs, which cannot be checked against the local folder.
+ */
+function localKitPath(reference: string, basePath = "/"): string | null {
+  const value = reference.trim();
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) || value.startsWith("//")) return null;
+  const withoutQuery = value.split(/[?#]/, 1)[0] ?? "";
+  let decoded = withoutQuery;
+  try {
+    decoded = decodeURIComponent(withoutQuery);
+  } catch {
+    // Keep the raw path when the escape sequence is malformed; the lookup
+    // will fail and the caller reports the original reference.
+  }
+  let path = decoded.replace(/^\/+/, "").replace(/^(?:\.\/)+/, "");
+  const base = basePath.replace(/^\/+|\/+$/g, "");
+  if (base !== "" && (path === base || path.startsWith(`${base}/`))) {
+    path = path.slice(base.length).replace(/^\/+/, "");
+  }
+  return path;
+}
+
+/** The deployment path recorded in the manifest, used to resolve root-relative links. */
+function kitBasePath(files: KitSnapshot): string {
+  const bytes = files.get("site.webmanifest");
+  if (bytes === undefined) return "/";
+  try {
+    const parsed: unknown = JSON.parse(text(bytes));
+    if (!isRecord(parsed) || typeof parsed.start_url !== "string") return "/";
+    const start = parsed.start_url;
+    if (!start.startsWith("/") || start.startsWith("//")) return "/";
+    const trimmed = start.replace(/\/+$/, "");
+    return trimmed === "" ? "/" : trimmed;
+  } catch {
+    return "/";
+  }
 }
 
 function checkManifestIcon(
   icon: unknown,
   index: number,
   files: KitSnapshot,
+  basePath: string,
   reportError: (file: string, message: string) => void,
   reportWarning: (file: string, message: string) => void,
 ): void {
@@ -58,7 +95,9 @@ function checkManifestIcon(
   if (typeof sizes !== "string") reportError(file, `${label}.sizes must be a string like "32x32" or "any"`);
   if (typeof type !== "string" || type.trim() === "") reportWarning(file, `${label}.type is missing`);
 
-  const bytes = files.get(src);
+  const localPath = localKitPath(src, basePath);
+  if (localPath === null) return;
+  const bytes = files.get(localPath);
   if (bytes === undefined) {
     reportError(file, `${label}.src "${src}" does not exist in the kit directory`);
     return;
@@ -89,7 +128,12 @@ function checkManifestIcon(
   }
 }
 
-function checkManifest(files: KitSnapshot, reportError: (file: string, message: string) => void, reportWarning: (file: string, message: string) => void): void {
+function checkManifest(
+  files: KitSnapshot,
+  basePath: string,
+  reportError: (file: string, message: string) => void,
+  reportWarning: (file: string, message: string) => void,
+): void {
   const bytes = files.get("site.webmanifest");
   if (bytes === undefined) {
     reportError("site.webmanifest", "is missing; run faviconforge icon to generate a kit");
@@ -130,7 +174,7 @@ function checkManifest(files: KitSnapshot, reportError: (file: string, message: 
     reportError("site.webmanifest", "icons must be a non-empty array");
     return;
   }
-  icons.forEach((icon, index) => checkManifestIcon(icon, index, files, reportError, reportWarning));
+  icons.forEach((icon, index) => checkManifestIcon(icon, index, files, basePath, reportError, reportWarning));
 }
 
 function checkIco(files: KitSnapshot, reportError: (file: string, message: string) => void): void {
@@ -176,7 +220,11 @@ function checkSvgFile(
   }
 }
 
-function checkBrowserconfig(files: KitSnapshot, reportError: (file: string, message: string) => void): void {
+function checkBrowserconfig(
+  files: KitSnapshot,
+  basePath: string,
+  reportError: (file: string, message: string) => void,
+): void {
   const bytes = files.get("browserconfig.xml");
   if (bytes === undefined) {
     reportError("browserconfig.xml", "is missing; run faviconforge icon to generate a kit");
@@ -187,8 +235,8 @@ function checkBrowserconfig(files: KitSnapshot, reportError: (file: string, mess
   if (!content.includes("<msapplication")) reportError("browserconfig.xml", "has no <msapplication> element");
 
   for (const match of content.matchAll(/src="([^"]+)"/g)) {
-    const src = stripLeadingSlash(match[1]);
-    if (files.get(src) === undefined) {
+    const src = localKitPath(match[1], basePath);
+    if (src !== null && files.get(src) === undefined) {
       reportError("browserconfig.xml", `references "${match[1]}" which does not exist in the kit directory`);
     }
   }
@@ -198,7 +246,12 @@ function checkBrowserconfig(files: KitSnapshot, reportError: (file: string, mess
   }
 }
 
-function checkHead(files: KitSnapshot, reportError: (file: string, message: string) => void, reportWarning: (file: string, message: string) => void): void {
+function checkHead(
+  files: KitSnapshot,
+  basePath: string,
+  reportError: (file: string, message: string) => void,
+  reportWarning: (file: string, message: string) => void,
+): void {
   const bytes = files.get("head.html");
   if (bytes === undefined) {
     reportWarning("head.html", "is missing; paste its tags into your <head> once generated");
@@ -207,9 +260,8 @@ function checkHead(files: KitSnapshot, reportError: (file: string, message: stri
   const content = text(bytes).replace(/<!--[\s\S]*?-->/g, "");
   for (const match of content.matchAll(/<link\b[^>]*\bhref="([^"]+)"/g)) {
     const href = match[1];
-    if (/^(?:https?:|data:|\/\/)/.test(href)) continue;
-    const target = stripLeadingSlash(href);
-    if (files.get(target) === undefined) {
+    const target = localKitPath(href, basePath);
+    if (target !== null && files.get(target) === undefined) {
       reportError("head.html", `links to "${href}" which does not exist in the kit directory`);
     }
   }
@@ -229,13 +281,14 @@ export function validateKit(files: KitSnapshot): Finding[] {
     findings.push({ severity: "warning", file, message });
   };
 
-  checkManifest(files, reportError, reportWarning);
+  const basePath = kitBasePath(files);
+  checkManifest(files, basePath, reportError, reportWarning);
   checkIco(files, reportError);
   checkAppleTouchIcon(files, reportError);
   checkSvgFile(files, "favicon.svg", reportError, reportWarning);
   checkSvgFile(files, "favicon-maskable.svg", reportError, reportWarning);
-  checkBrowserconfig(files, reportError);
-  checkHead(files, reportError, reportWarning);
+  checkBrowserconfig(files, basePath, reportError);
+  checkHead(files, basePath, reportError, reportWarning);
   if (!files.has("README.md")) reportWarning("README.md", "is missing; the generated kit documents itself in this file");
 
   return findings;

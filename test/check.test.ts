@@ -53,6 +53,10 @@ test("accepts a generated SVG kit", () => {
   assert.deepEqual(validateKit(snapshot(buildKit(svgSource, options))), []);
 });
 
+test("accepts a generated kit served from a base path", () => {
+  assert.deepEqual(validateKit(snapshot(buildKit(svgSource, { ...options, basePath: "/docs" }))), []);
+});
+
 test("accepts a generated PNG kit", () => {
   assert.deepEqual(validateKit(snapshot(buildKit(pngSource("icon-32.png"), options))), []);
 });
@@ -72,6 +76,15 @@ test("reports a referenced icon that does not exist", () => {
   const files = snapshot(buildKit(svgSource, options));
   files.delete("favicon.svg");
   assertHas(validateKit(files), "error", /icons\[0\]\.src "favicon\.svg" does not exist/);
+});
+
+test("resolves root-relative and query-string manifest icon sources", () => {
+  const files = snapshot(buildKit(svgSource, options));
+  editManifest(files, (manifest) => {
+    manifest.icons![0].src = "/favicon.svg";
+    manifest.icons![1].src = "./favicon-maskable.svg?v=2";
+  });
+  assert.deepEqual(validateKit(files), []);
 });
 
 test("reports a manifest size that disagrees with the PNG", () => {
