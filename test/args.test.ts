@@ -36,7 +36,22 @@ test("parses an icon command with every flag", () => {
     name: "My App",
     themeColor: "#0f172a",
     background: "#fff",
+    basePath: "/",
   });
+});
+
+test("normalizes --base-path for a subdirectory deployment", () => {
+  const command = parse(["icon", "icon.svg", "--out", "public", "--name", "Demo", "--base-path", "docs/"]);
+  assert.equal(command.command, "icon");
+  if (command.command !== "icon") return;
+  assert.equal(command.basePath, "/docs");
+});
+
+test("rejects a --base-path with a query or fragment", () => {
+  assert.match(
+    parseError(["icon", "icon.svg", "--out", "public", "--name", "Demo", "--base-path", "/docs?v=1"]),
+    /base-path/,
+  );
 });
 
 test("defaults theme and background colors to white", () => {
@@ -90,8 +105,19 @@ test("treats arguments after -- as positional", () => {
   assert.equal(command.source, "--weird.svg");
 });
 
+test("-- stops help detection", () => {
+  const command = parse(["icon", "--out", "public", "--name", "Demo", "--", "-h"]);
+  assert.equal(command.command, "icon");
+  if (command.command !== "icon") return;
+  assert.equal(command.source, "-h");
+});
+
 test("parses a check command", () => {
   assert.deepEqual(parse(["check", "public"]), { command: "check", dir: "public" });
+});
+
+test("check treats arguments after -- as positional", () => {
+  assert.deepEqual(parse(["check", "--", "-dir"]), { command: "check", dir: "-dir" });
 });
 
 test("requires a directory for check", () => {

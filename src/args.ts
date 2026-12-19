@@ -5,6 +5,7 @@ export interface IconCommand {
   name: string;
   themeColor: string;
   background: string;
+  basePath: string;
 }
 
 export interface CheckCommand {
@@ -25,7 +26,7 @@ export type ParsedCommand = IconCommand | CheckCommand | HelpCommand | VersionCo
 export type ParseResult = { ok: true; command: ParsedCommand } | { ok: false; error: string };
 
 const DEFAULT_COLOR = "#ffffff";
-const ICON_FLAGS = new Set(["--out", "--name", "--theme-color", "--bg"]);
+const ICON_FLAGS = new Set(["--out", "--name", "--theme-color", "--bg", "--base-path"]);
 
 function failure(error: string): ParseResult {
   return { ok: false, error };
@@ -85,6 +86,10 @@ function parseIcon(argv: readonly string[]): ParseResult {
   if (name.trim() === "") {
     return failure("--name must not be empty");
   }
+  const basePath = normalizeBasePath(flags.get("--base-path") ?? "/");
+  if (basePath === null) {
+    return failure("--base-path must be a URL path without whitespace, ? or #");
+  }
 
   return {
     ok: true,
@@ -95,17 +100,35 @@ function parseIcon(argv: readonly string[]): ParseResult {
       name,
       themeColor: flags.get("--theme-color") ?? DEFAULT_COLOR,
       background: flags.get("--bg") ?? DEFAULT_COLOR,
+      basePath,
     },
   };
 }
 
+function normalizeBasePath(value: string): string | null {
+  let path = value.trim();
+  if (!path.startsWith("/")) path = `/${path}`;
+  path = path.replace(/\/+$/, "");
+  if (path === "") path = "/";
+  if (/[\s?#]/.test(path)) return null;
+  return path;
+}
+
 function parseCheck(argv: readonly string[]): ParseResult {
   const positionals: string[] = [];
+  let restIsPositional = false;
   for (const argument of argv) {
-    if (argument.startsWith("-") && argument !== "-" && argument !== "--") {
+    if (restIsPositional) {
+      positionals.push(argument);
+      continue;
+    }
+    if (argument === "--") {
+      restIsPositional = true;
+      continue;
+    }
+    if (argument.startsWith("-") && argument !== "-") {
       return failure(`unknown option "${argument}" for "check"`);
     }
-    if (argument === "--") continue;
     positionals.push(argument);
   }
   if (positionals.length === 0) {
@@ -117,9 +140,17 @@ function parseCheck(argv: readonly string[]): ParseResult {
   return { ok: true, command: { command: "check", dir: positionals[0] } };
 }
 
+function hasOptionBeforeTerminator(argv: readonly string[], names: readonly string[]): boolean {
+  for (const argument of argv) {
+    if (argument === "--") return false;
+    if (names.includes(argument)) return true;
+  }
+  return false;
+}
+
 export function parseArgs(argv: readonly string[]): ParseResult {
-  if (argv.includes("-h") || argv.includes("--help")) return { ok: true, command: { command: "help" } };
-  if (argv.includes("-v") || argv.includes("--version")) return { ok: true, command: { command: "version" } };
+  if (hasOptionBeforeTerminator(argv, ["-h", "--help"])) return { ok: true, command: { command: "help" } };
+  if (hasOptionBeforeTerminator(argv, ["-v", "--version"])) return { ok: true, command: { command: "version" } };
   if (argv.length === 0) return { ok: true, command: { command: "help" } };
 
   const [subcommand, ...rest] = argv;
