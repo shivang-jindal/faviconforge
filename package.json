@@ -1,0 +1,41 @@
+{
+  "name": "faviconforge",
+  "version": "0.1.0",
+  "description": "Generate a complete favicon kit from one SVG or PNG icon. Zero dependencies.",
+  "type": "module",
+  "bin": {
+    "faviconforge": "src/cli.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "test": "node --test",
+    "help": "node src/cli.ts --help"
+  },
+  "keywords": [
+    "favicon",
+    "icon",
+    "manifest",
+    "webmanifest",
+    "pwa",
+    "ico",
+    "svg",
+    "cli",
+    "typescript"
+  ],
+  "author": "Shivang Jindal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shivang-jindal/faviconforge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shivang-jindal/faviconforge/issues"
+  },
+  "homepage": "https://github.com/shivang-jindal/faviconforge#readme"
+}
