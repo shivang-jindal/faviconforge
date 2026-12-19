@@ -84,6 +84,17 @@ test("shortName hard-cuts a single long word", () => {
   assert.equal(shortName("Supercalifragilistic"), "Supercalifra");
 });
 
+test("shortName never splits a surrogate pair", () => {
+  assert.equal(shortName("abcdefghijk🚀"), "abcdefghijk🚀");
+});
+
+test("a base path reaches the manifest and the head snippet", () => {
+  const kit = buildKit(svgSource, { ...options, basePath: "/docs" });
+  assert.equal(manifestOf(kit).start_url, "/docs/");
+  assert.match(textFile(kit, "head.html"), /href="\/docs\/favicon\.svg"/);
+  assert.match(textFile(kit, "head.html"), /href="\/docs\/site\.webmanifest"/);
+});
+
 test("a 32x32 PNG kit embeds an ICO and declares the real size", () => {
   const kit = buildKit(pngSource("icon-32.png"), options);
   assert.ok(kit.files.some((file) => file.name === "favicon.ico"));

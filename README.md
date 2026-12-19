@@ -32,7 +32,7 @@ npm link
 ## Usage
 
 ```text
-faviconforge icon <icon.svg|icon.png> --out <dir> --name <name> [--theme-color <#hex>] [--bg <#hex>]
+faviconforge icon <icon.svg|icon.png> --out <dir> --name <name> [--theme-color <#hex>] [--bg <#hex>] [--base-path <path>]
 faviconforge check <dir>
 ```
 
@@ -44,6 +44,7 @@ faviconforge check <dir>
 | `--name <name>`      | Application name for the manifest (required)                             |
 | `--theme-color <hex>`| Theme color, `#rgb` or `#rrggbb` (default `#ffffff`)                      |
 | `--bg <hex>`         | Background color, `#rgb` or `#rrggbb` (default `#ffffff`)                 |
+| `--base-path <path>` | URL path the kit is served from (default `/`; `docs` becomes `/docs`)     |
 | `-h`, `--help`       | Show help                                                               |
 | `-v`, `--version`    | Print the version                                                       |
 
@@ -116,7 +117,7 @@ faviconforge: public: 4 errors, 5 warnings
 | SVG     | `favicon.svg`, `favicon-maskable.svg`, `site.webmanifest`, `browserconfig.xml`, `head.html`, `README.md`             |
 | PNG     | `favicon.png`, `favicon.ico` (square, <= 256), `apple-touch-icon.png` (180x180 only), `site.webmanifest`, `browserconfig.xml`, `head.html`, `README.md` |
 
-The generated `head.html` assumes the output folder is served at the site root (paths like `/favicon.svg`). The generated `README.md` in the output folder explains each file and how to add the missing raster pieces by hand.
+The generated `head.html` uses root-relative paths under `--base-path` (`/favicon.svg` at the site root, `/docs/favicon.svg` for `/docs`), and the manifest `start_url` follows the same base. The generated `README.md` in the output folder explains each file and how to add the missing raster pieces by hand.
 
 ## How the binary formats are handled
 
@@ -134,7 +135,7 @@ The generated `head.html` assumes the output folder is served at the site root (
 - The maskable safe zone is the central 80% circle: a 10% inset protects the edges, but corner detail can still be clipped by a circular mask.
 - `check` understands the file types faviconforge generates (`.svg`, `.png`, `.ico`, `.json`, `.webmanifest`, `.xml`, `.html`, `.md`, `.txt`). ICO parsing supports PNG-compressed entries, which is what the tool writes.
 - Colors are limited to `#rgb` and `#rrggbb` hex values.
-- The HTML snippet uses root-relative paths; there is no base-path option.
+- `--base-path` changes the snippet paths and manifest `start_url`; the files still sit flat in the output folder.
 - Not published to npm yet.
 
 ## Layout
@@ -162,7 +163,7 @@ npm test
 node --test
 ```
 
-99 `node:test` cases cover manifest correctness, ICO container bytes, maskable padding math, snippet escaping, PNG/ICO parsing, validation errors and the CLI end to end (exit codes and written files).
+108 `node:test` cases cover manifest correctness, ICO container bytes, maskable padding math, snippet escaping and base paths, PNG/ICO parsing, validation errors and the CLI end to end (exit codes and written files).
 
 ## License
 

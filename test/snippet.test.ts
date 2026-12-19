@@ -29,6 +29,13 @@ test("emits only vector links for an SVG kit", () => {
   assert.match(snippet, /<meta name="theme-color" content="#0f172a" \/>/);
 });
 
+test("prefixes links with the base path", () => {
+  const snippet = headSnippet({ ...base, basePath: "/docs" });
+  assert.match(snippet, /href="\/docs\/favicon\.svg"/);
+  assert.match(snippet, /href="\/docs\/site\.webmanifest"/);
+  assert.doesNotMatch(snippet, /href="\/favicon\.svg"/);
+});
+
 test("emits ICO, PNG and apple-touch links when those files exist", () => {
   const snippet = headSnippet({ ...base, svg: false, icoSize: 32, pngSize: "32x32", appleTouch: true });
   assert.match(snippet, /href="\/favicon\.ico" sizes="32x32"/);

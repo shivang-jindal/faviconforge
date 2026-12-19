@@ -12,7 +12,7 @@ import { VERSION } from "./version.ts";
 const HELP = `faviconforge - a complete favicon kit from one icon, zero dependencies
 
 Usage:
-  faviconforge icon <icon.svg|icon.png> --out <dir> --name <name> [--theme-color <#hex>] [--bg <#hex>]
+  faviconforge icon <icon.svg|icon.png> --out <dir> --name <name> [--theme-color <#hex>] [--bg <#hex>] [--base-path <path>]
   faviconforge check <dir>
   faviconforge --help
   faviconforge --version
@@ -26,6 +26,7 @@ Options:
   --name <name>        application name for the manifest (required)
   --theme-color <hex>  theme color, #rgb or #rrggbb (default: #ffffff)
   --bg <hex>           background color, #rgb or #rrggbb (default: #ffffff)
+  --base-path <path>   URL path the kit is served from (default: /)
   -h, --help           show this help
   -v, --version        print the version
 
@@ -106,7 +107,7 @@ async function runIcon(command: IconCommand, io: CliIO): Promise<number> {
 
   let kit;
   try {
-    kit = buildKit(source, { name: command.name, themeColor, background });
+    kit = buildKit(source, { name: command.name, themeColor, background, basePath: command.basePath });
   } catch (error) {
     io.stderr(`faviconforge: cannot build a kit from ${command.source}: ${errorMessage(error)}\n`);
     return 1;

@@ -16,6 +16,8 @@ export interface KitOptions {
   name: string;
   themeColor: string;
   background: string;
+  /** URL path the kit is served from; "/" for the site root. */
+  basePath?: string;
 }
 
 export type KitSource =
@@ -52,6 +54,7 @@ export interface WebManifest {
 interface ReadmeContext {
   name: string;
   sourceName: string;
+  basePath: string;
   kind: "svg" | "png";
   pngSize: string | null;
   hasIco: boolean;
@@ -63,13 +66,20 @@ interface ReadmeContext {
 /** PWA launchers show short_name under the icon; keep it at 12 characters or less. */
 export function shortName(name: string): string {
   const trimmed = name.trim();
-  if (trimmed.length <= 12) return trimmed;
-  const cut = trimmed.slice(0, 12);
+  const characters = [...trimmed];
+  if (characters.length <= 12) return trimmed;
+  const cut = characters.slice(0, 12).join("");
   const space = cut.lastIndexOf(" ");
   return (space >= 5 ? cut.slice(0, space) : cut).trimEnd();
 }
 
-export function buildManifest(name: string, themeColor: string, background: string, icons: ManifestIcon[]): WebManifest {
+export function buildManifest(
+  name: string,
+  themeColor: string,
+  background: string,
+  icons: ManifestIcon[],
+  basePath = "/",
+): WebManifest {
   return {
     name,
     short_name: shortName(name),
@@ -77,7 +87,7 @@ export function buildManifest(name: string, themeColor: string, background: stri
     theme_color: themeColor,
     background_color: background,
     display: "standalone",
-    start_url: "/",
+    start_url: basePath === "/" ? "/" : `${basePath}/`,
   };
 }
 
@@ -143,7 +153,7 @@ function kitReadme(context: ReadmeContext): string {
     context.snippet.trimEnd(),
     "```",
     "",
-    "The snippet uses root-relative URLs (`/favicon.svg`), so it assumes this folder is served at the site root.",
+    `The snippet uses root-relative URLs (\`${context.basePath === "/" ? "" : context.basePath}/favicon.svg\`), so it assumes this folder is served at ${context.basePath === "/" ? "the site root" : `\`${context.basePath}/\``}.`,
     "",
     "## Validate",
     "",
@@ -194,15 +204,21 @@ function kitReadme(context: ReadmeContext): string {
   return lines.join("\n");
 }
 
-function buildSvgKit(source: Extract<KitSource, { kind: "svg" }>, name: string, themeColor: string, background: string): Kit {
+function buildSvgKit(
+  source: Extract<KitSource, { kind: "svg" }>,
+  name: string,
+  themeColor: string,
+  background: string,
+  basePath: string,
+): Kit {
   inspectSvg(source.text);
   const maskable = buildMaskableSvg(source.text, { background });
   const icons: ManifestIcon[] = [
     { src: "favicon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
     { src: "favicon-maskable.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" },
   ];
-  const manifest = buildManifest(name, themeColor, background, icons);
-  const snippet = headSnippet({ name, themeColor, svg: true, icoSize: null, pngSize: null, appleTouch: false });
+  const manifest = buildManifest(name, themeColor, background, icons, basePath);
+  const snippet = headSnippet({ name, themeColor, svg: true, icoSize: null, pngSize: null, appleTouch: false, basePath });
   const notes = [
     "no PNG or ICO icons were generated: rasterizing SVG needs a renderer, so give faviconforge a PNG source for those",
     "apple-touch-icon needs a 180x180 PNG because iOS does not support SVG icons",
@@ -218,6 +234,7 @@ function buildSvgKit(source: Extract<KitSource, { kind: "svg" }>, name: string, 
       content: kitReadme({
         name,
         sourceName: source.sourceName,
+        basePath,
         kind: "svg",
         pngSize: null,
         hasIco: false,
@@ -230,7 +247,13 @@ function buildSvgKit(source: Extract<KitSource, { kind: "svg" }>, name: string, 
   return { files, notes };
 }
 
-function buildPngKit(source: Extract<KitSource, { kind: "png" }>, name: string, themeColor: string, background: string): Kit {
+function buildPngKit(
+  source: Extract<KitSource, { kind: "png" }>,
+  name: string,
+  themeColor: string,
+  background: string,
+  basePath: string,
+): Kit {
   const { width, height } = readPngSize(source.bytes);
   const pngSize = `${width}x${height}`;
   const icons: ManifestIcon[] = [{ src: "favicon.png", sizes: pngSize, type: "image/png", purpose: "any" }];
@@ -255,8 +278,8 @@ function buildPngKit(source: Extract<KitSource, { kind: "png" }>, name: string, 
 
   notes.push("no maskable icon was generated for a PNG source: maskable padding needs image editing");
 
-  const manifest = buildManifest(name, themeColor, background, icons);
-  const snippet = headSnippet({ name, themeColor, svg: false, icoSize, pngSize, appleTouch });
+  const manifest = buildManifest(name, themeColor, background, icons, basePath);
+  const snippet = headSnippet({ name, themeColor, svg: false, icoSize, pngSize, appleTouch, basePath });
   files.push(
     { name: "site.webmanifest", content: json(manifest) },
     { name: "browserconfig.xml", content: browserconfig(themeColor, "favicon.png") },
@@ -266,6 +289,7 @@ function buildPngKit(source: Extract<KitSource, { kind: "png" }>, name: string, 
       content: kitReadme({
         name,
         sourceName: source.sourceName,
+        basePath,
         kind: "png",
         pngSize,
         hasIco: icoSize !== null,
@@ -285,7 +309,17 @@ export function buildKit(source: KitSource, options: KitOptions): Kit {
   if (themeColor === null) throw new KitError(`invalid theme color "${options.themeColor}": use #rgb or #rrggbb`);
   const background = normalizeColor(options.background);
   if (background === null) throw new KitError(`invalid background color "${options.background}": use #rgb or #rrggbb`);
+  const basePath = normalizeBasePath(options.basePath ?? "/");
 
-  if (source.kind === "svg") return buildSvgKit(source, name, themeColor, background);
-  return buildPngKit(source, name, themeColor, background);
+  if (source.kind === "svg") return buildSvgKit(source, name, themeColor, background, basePath);
+  return buildPngKit(source, name, themeColor, background, basePath);
+}
+
+function normalizeBasePath(value: string): string {
+  let path = value.trim();
+  if (!path.startsWith("/")) path = `/${path}`;
+  path = path.replace(/\/+$/, "");
+  if (path === "") path = "/";
+  if (/[\s?#]/.test(path)) throw new KitError(`invalid base path "${value}": use a URL path without whitespace, ? or #`);
+  return path;
 }
