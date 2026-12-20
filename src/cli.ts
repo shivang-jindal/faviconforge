@@ -13,7 +13,7 @@ const HELP = `faviconforge - a complete favicon kit from one icon, zero dependen
 
 Usage:
   faviconforge icon <icon.svg|icon.png> --out <dir> --name <name> [--theme-color <#hex>] [--bg <#hex>] [--base-path <path>]
-  faviconforge check <dir>
+  faviconforge check <dir> [--json]
   faviconforge --help
   faviconforge --version
 
@@ -27,6 +27,7 @@ Options:
   --theme-color <hex>  theme color, #rgb or #rrggbb (default: #ffffff)
   --bg <hex>           background color, #rgb or #rrggbb (default: #ffffff)
   --base-path <path>   URL path the kit is served from (default: /)
+  --json               check: print a machine-readable report
   -h, --help           show this help
   -v, --version        print the version
 
@@ -148,12 +149,33 @@ async function runCheck(command: CheckCommand, io: CliIO): Promise<number> {
   }
 
   const findings = validateKit(files);
+  const errors = findings.filter((finding) => finding.severity === "error").length;
+  const warnings = findings.length - errors;
+
+  if (command.json) {
+    io.stdout(
+      `${JSON.stringify(
+        {
+          tool: "faviconforge",
+          version: VERSION,
+          dir: command.dir,
+          files: files.size,
+          ok: errors === 0,
+          errors,
+          warnings,
+          findings,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    return errors > 0 ? 1 : 0;
+  }
+
   for (const finding of findings) {
     io.stdout(`${finding.severity === "error" ? "error  " : "warning"} ${finding.file}: ${finding.message}\n`);
   }
 
-  const errors = findings.filter((finding) => finding.severity === "error").length;
-  const warnings = findings.length - errors;
   if (errors === 0 && warnings === 0) {
     io.stdout(`faviconforge: ${command.dir}: ${files.size} file${files.size === 1 ? "" : "s"} checked, no problems\n`);
     return 0;

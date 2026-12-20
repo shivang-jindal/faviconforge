@@ -113,11 +113,15 @@ test("-- stops help detection", () => {
 });
 
 test("parses a check command", () => {
-  assert.deepEqual(parse(["check", "public"]), { command: "check", dir: "public" });
+  assert.deepEqual(parse(["check", "public"]), { command: "check", dir: "public", json: false });
+});
+
+test("check --json is parsed as a flag", () => {
+  assert.deepEqual(parse(["check", "public", "--json"]), { command: "check", dir: "public", json: true });
 });
 
 test("check treats arguments after -- as positional", () => {
-  assert.deepEqual(parse(["check", "--", "-dir"]), { command: "check", dir: "-dir" });
+  assert.deepEqual(parse(["check", "--", "-dir"]), { command: "check", dir: "-dir", json: false });
 });
 
 test("requires a directory for check", () => {
@@ -129,7 +133,7 @@ test("rejects two directories for check", () => {
 });
 
 test("rejects an unknown check option", () => {
-  assert.match(parseError(["check", "public", "--json"]), /unknown option "--json"/);
+  assert.match(parseError(["check", "public", "--bogus"]), /unknown option "--bogus"/);
 });
 
 test("returns help with no arguments", () => {

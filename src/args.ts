@@ -11,6 +11,7 @@ export interface IconCommand {
 export interface CheckCommand {
   command: "check";
   dir: string;
+  json: boolean;
 }
 
 export interface HelpCommand {
@@ -117,6 +118,7 @@ function normalizeBasePath(value: string): string | null {
 function parseCheck(argv: readonly string[]): ParseResult {
   const positionals: string[] = [];
   let restIsPositional = false;
+  let json = false;
   for (const argument of argv) {
     if (restIsPositional) {
       positionals.push(argument);
@@ -124,6 +126,10 @@ function parseCheck(argv: readonly string[]): ParseResult {
     }
     if (argument === "--") {
       restIsPositional = true;
+      continue;
+    }
+    if (argument === "--json") {
+      json = true;
       continue;
     }
     if (argument.startsWith("-") && argument !== "-") {
@@ -137,7 +143,7 @@ function parseCheck(argv: readonly string[]): ParseResult {
   if (positionals.length > 1) {
     return failure(`"check" takes one directory, got ${positionals.length}: ${positionals.join(", ")}`);
   }
-  return { ok: true, command: { command: "check", dir: positionals[0] } };
+  return { ok: true, command: { command: "check", dir: positionals[0], json } };
 }
 
 function hasOptionBeforeTerminator(argv: readonly string[], names: readonly string[]): boolean {

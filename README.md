@@ -33,7 +33,7 @@ npm link
 
 ```text
 faviconforge icon <icon.svg|icon.png> --out <dir> --name <name> [--theme-color <#hex>] [--bg <#hex>] [--base-path <path>]
-faviconforge check <dir>
+faviconforge check <dir> [--json]
 ```
 
 | Command / flag       | Meaning                                                                 |
@@ -45,10 +45,30 @@ faviconforge check <dir>
 | `--theme-color <hex>`| Theme color, `#rgb` or `#rrggbb` (default `#ffffff`)                      |
 | `--bg <hex>`         | Background color, `#rgb` or `#rrggbb` (default `#ffffff`)                 |
 | `--base-path <path>` | URL path the kit is served from (default `/`; `docs` becomes `/docs`)     |
+| `--json`             | With `check`: print a machine-readable report                            |
 | `-h`, `--help`       | Show help                                                               |
 | `-v`, `--version`    | Print the version                                                       |
 
 Exit codes: `0` success, `1` a file could not be read or written (or `check` found problems), `2` bad usage.
+
+### check --json
+
+`check --json` prints one JSON document instead of the human checklist, for CI and scripts:
+
+```json
+{
+  "tool": "faviconforge",
+  "version": "0.1.0",
+  "dir": "public",
+  "files": 6,
+  "ok": false,
+  "errors": 1,
+  "warnings": 1,
+  "findings": [{ "severity": "error", "file": "site.webmanifest", "message": "is not valid JSON: ..." }]
+}
+```
+
+The exit code is unchanged (`1` when there are errors, `0` otherwise), so it drops into a pipeline as-is.
 
 ## Examples
 
